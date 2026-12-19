@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Greenhouse Venlo 3D</title>
+<meta name="claude:search" content="Interactive 3D model of a Dutch Venlo-type glass greenhouse, 8 by 20 metres with two pointed roof spans, aluminium glazing bars, trellis girders and hinged roof vents. Inside are NFT hydroponic lettuce tables, trellised melons and tomatoes in polybags, a nutrient tank, pump, control panel, exhaust and circulation fans, misting lines and grow lights, set on a small farm. Switch day and night, open the roof vents, run fans, pump and mist, and orbit or step inside. Built with three.js.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#9cc3e0;font:15px/1.45 Figtree,system-ui,sans-serif;color:#f3f6f1}
+canvas{display:block;touch-action:none}
+.panel{position:fixed;background:rgba(14,24,18,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px}
+#info{left:14px;top:14px;padding:12px 16px 12px;max-width:min(340px,calc(100vw - 28px))}
+#info h1{margin:0;font-size:22px;line-height:1.1;font-weight:700}
+#info p{margin:4px 0 0;font-size:13px;color:#c6d3c4}
+#spec{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:auto auto;gap:2px 14px;font-size:13px}
+#spec li{display:contents}
+#spec b{font-weight:600;color:#fff}
+#spec span{color:#b8c7b5}
+#tog{display:inline-block;margin-top:8px;font-size:13px;color:#9fd27a;background:none;border:0;padding:4px 0;cursor:pointer;font:inherit}
+#ui{left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px;width:max-content;max-width:calc(100vw - 20px)}
+#ui button{font:600 14px Figtree,system-ui,sans-serif;color:#e8efe5;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+#ui button[aria-pressed=true]{background:#7cc24e;color:#0c1a08;border-color:#7cc24e}
+#ui button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#ui .sep{width:1px;background:rgba(255,255,255,.18);margin:4px 2px}
+#hint{right:14px;top:14px;padding:8px 12px;font-size:13px;color:#c6d3c4}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-size:17px;color:#163020;background:#bcd8ea}
+@media(max-width:700px){#hint{display:none}#info{padding:10px 12px}#info h1{font-size:19px}#spec{display:none}#info.open #spec{display:grid}#ui button{padding:0 10px;font-size:13px}}
+@media(min-width:701px){#tog{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="load">Menyiapkan greenhouse…</div>
+<div id="info" class="panel">
+  <h1>Greenhouse Venlo 8 × 20 m</h1>
+  <p>Rumah kaca tipe Belanda: 2 atap runcing, hidroponik NFT dan tanaman merambat.</p>
+  <button id="tog" aria-expanded="false">Lihat spesifikasi</button>
+  <ul id="spec">
+    <li><span>Luas</span><b>160 m² (8 × 20 m)</b></li>
+    <li><span>Tinggi talang / bubungan</span><b>5,0 m / 5,8 m</b></li>
+    <li><span>Bentang atap</span><b>2 × 4 m, kemiringan 22°</b></li>
+    <li><span>Bay kolom</span><b>5 × 4 m, trellis girder 8 m</b></li>
+    <li><span>Penutup</span><b>kaca 4 mm, panel 1 m</b></li>
+    <li><span>Ventilasi atap</span><b>10 jendela berselang-seling</b></li>
+    <li><span>NFT selada</span><b id="nLet">–</b></li>
+    <li><span>Melon / tomat</span><b id="nVine">–</b></li>
+    <li><span>Iklim</span><b>2 exhaust, 4 HAF, 24 nozzle kabut</b></li>
+  </ul>
+</div>
+<div id="hint" class="panel">Seret untuk memutar · scroll untuk zoom · klik kanan untuk geser</div>
+<div id="ui" class="panel">
+  <button id="bNight" aria-pressed="false">Malam</button>
+  <button id="bVent" aria-pressed="false">Ventilasi atap</button>
+  <button id="bFan" aria-pressed="true">Kipas</button>
+  <button id="bPump" aria-pressed="true">Pompa nutrisi</button>
+  <button id="bMist" aria-pressed="false">Kabut</button>
+  <span class="sep"></span>
+  <button id="vOut" aria-pressed="true">Luar</button>
+  <button id="vIn" aria-pressed="false">Dalam</button>
+  <button id="vTop" aria-pressed="false">Atas</button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {Sky} from 'three/addons/objects/Sky.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+{
+/* ================= basics ================= */
+let seed=20261219;const R=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const rnd=(a,b)=>a+(b-a)*R();
+const lerp=THREE.MathUtils.lerp,D2R=Math.PI/180;
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const UP=V(0,1,0);
+
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.6;
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0xb9d3e6,90,520);
+const cam=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.05,3000);
+cam.position.set(-27,9.5,-21);
+const ctl=new OrbitControls(cam,renderer.domElement);
+ctl.target.set(0,2.4,0);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI/2-.02;ctl.minDistance=.3;ctl.maxDistance=140;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ctl.autoRotate=!reduce;ctl.autoRotateSpeed=.35;
+renderer.domElement.addEventListener('pointerdown',()=>ctl.autoRotate=false);
+
+/* ================= canvas textures ================= */
+function ctex(w,h,draw,rep,srgb=true){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);if(srgb)t.colorSpace=THREE.SRGBColorSpace;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1])}t.anisotropy=8;return t}
+const speck=(g,w,h,n,cols,smin,smax)=>{for(let i=0;i<n;i++){g.fillStyle=cols[i%cols.length];const s=rnd(smin,smax);g.fillRect(R()*w,R()*h,s,s)}};
+const grassT=ctex(512,512,(g,w,h)=>{g.fillStyle='#5b7d34';g.fillRect(0,0,w,h);
+  for(let i=0;i<14000;i++){const x=R()*w,y=R()*h,l=rnd(3,9);g.strokeStyle=['#4b6c2a','#6c8f3d','#7d9c45','#567a30','#8aa752','#46652a'][i%6];g.lineWidth=rnd(.8,1.6);g.beginPath();g.moveTo(x,y);g.lineTo(x+rnd(-2,2),y-l);g.stroke()}},[90,90]);
+const gravelT=ctex(256,256,(g,w,h)=>{g.fillStyle='#8f887d';g.fillRect(0,0,w,h);for(let i=0;i<2600;i++){g.fillStyle=['#a49d92','#7b746a','#bab3a7','#6c665e','#9c958b'][i%5];g.beginPath();g.ellipse(R()*w,R()*h,rnd(1,3.2),rnd(1,2.4),R()*3,0,7);g.fill()}},[14,1]);
+const concT=ctex(256,256,(g,w,h)=>{g.fillStyle='#bdb8ae';g.fillRect(0,0,w,h);speck(g,w,h,5000,['#b0aba1','#c9c4ba','#a8a399','#d2cdc3'],1,2.5)},[1,1]);
+const clothT=ctex(256,256,(g,w,h)=>{g.fillStyle='#e6e6e0';g.fillRect(0,0,w,h);g.fillStyle='rgba(0,0,0,.06)';for(let i=0;i<w;i+=4){g.fillRect(i,0,1,h);g.fillRect(0,i,w,1)}g.fillStyle='#5f9d4a';g.fillRect(0,126,w,3)},[24,8]);
+const melonT=ctex(512,256,(g,w,h)=>{g.fillStyle='#8e9f5c';g.fillRect(0,0,w,h);speck(g,w,h,900,['#7f9150','#a1ae6c'],2,6);g.strokeStyle='#e4dcb8';g.lineCap='round';
+  for(let i=0;i<1300;i++){const x=R()*w,y=R()*h,a=R()*6.3,l=rnd(6,18);g.lineWidth=rnd(1.2,2.6);g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+Math.cos(a+1)*l*.5,y+Math.sin(a+1)*l*.5,x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke()}});
+const corrT=ctex(64,8,(g,w,h)=>{const gr=g.createLinearGradient(0,0,w,0);for(let i=0;i<=8;i++)gr.addColorStop(i/8,i%2?'#8f969c':'#d5dadd');g.fillStyle=gr;g.fillRect(0,0,w,h)},[10,1]);
+const plasterT=ctex(128,128,(g,w,h)=>{g.fillStyle='#ecebe4';g.fillRect(0,0,w,h);speck(g,w,h,1500,['#e0dfd7','#f4f3ee','#d8d6cd'],1,3)},[3,2]);
+const waterT=ctex(64,256,(g,w,h)=>{g.fillStyle='rgba(170,215,235,.55)';g.fillRect(0,0,w,h);for(let i=0;i<40;i++){g.fillStyle='rgba(255,255,255,'+rnd(.15,.5)+')';g.fillRect(rnd(0,w),rnd(0,h),rnd(6,30),rnd(1,3))}},[1,3]);
+const mulchT=ctex(64,64,(g,w,h)=>{g.fillStyle='#c8ccd0';g.fillRect(0,0,w,h);speck(g,w,h,300,['#b6babe','#d9dde0'],1,3)},[1,30]);
+const soilT=ctex(128,128,(g,w,h)=>{g.fillStyle='#6d5238';g.fillRect(0,0,w,h);speck(g,w,h,2500,['#5c4430','#7d6146','#4f3a28'],1,3)},[30,30]);
+function labelT(lines,w=512,h=256,bg=null,fg='#fff'){return ctex(w,h,(g)=>{if(bg){g.fillStyle=bg;g.fillRect(0,0,w,h)}g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';lines.forEach((l,i)=>{g.font=(l[1]||'600 60px')+' Figtree, sans-serif';g.fillText(l[0],w/2,h*(i+1)/(lines.length+1))})})}
+const screenT=ctex(512,320,(g,w,h)=>{g.fillStyle='#071a12';g.fillRect(0,0,w,h);g.fillStyle='#14382a';g.fillRect(0,0,w,46);g.fillStyle='#bff2cf';g.font='600 26px Figtree, sans-serif';g.fillText('Kontrol iklim & nutrisi',16,32);
+  const rows=[['Suhu','27,8 °C'],['RH','74 %'],['EC','1,8 mS/cm'],['pH','6,1'],['Ventilasi','auto']];g.font='500 30px Figtree, sans-serif';
+  rows.forEach((r,i)=>{g.fillStyle='#7fbf98';g.fillText(r[0],22,96+i*46);g.fillStyle='#ffffff';g.textAlign='right';g.fillText(r[1],w-22,96+i*46);g.textAlign='left'})});
+const mistSprite=ctex(64,64,(g,w,h)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});
+
+/* ================= materials ================= */
+const std=(o)=>new THREE.MeshStandardMaterial(o);
+const M={
+  alu:std({color:0xdfe3e8,metalness:.85,roughness:.3}),
+  steel:std({color:0xaab2b9,metalness:.75,roughness:.42}),
+  dark:std({color:0x2b2f33,metalness:.4,roughness:.55}),
+  glass:new THREE.MeshPhysicalMaterial({color:0xf3fffb,metalness:0,roughness:.03,transmission:1,thickness:.004,ior:1.5,side:THREE.DoubleSide,envMapIntensity:1.3,specularIntensity:1}),
+  conc:std({color:0xffffff,map:concT,roughness:.92}),
+  cloth:std({color:0xffffff,map:clothT,roughness:.95}),
+  pvc:std({color:0xf4f4ef,roughness:.45}),
+  pvcG:std({color:0x8e959c,roughness:.5}),
+  black:std({color:0x1c1d1f,roughness:.75}),
+  coco:std({color:0x6e4b2c,roughness:1}),
+  pot:std({color:0x222222,roughness:.6}),
+  wood:std({color:0x8a6440,roughness:.85}),
+  twine:std({color:0xefeadc,roughness:.9}),
+  stem:std({color:0x5d8a35,roughness:.7}),
+  leaf:std({vertexColors:true,side:THREE.DoubleSide,roughness:.62}),
+  melon:std({map:melonT,roughness:.75}),
+  fruit:std({color:0xffffff,roughness:.28,metalness:0}),
+  tank:std({color:0x2c6db3,roughness:.45}),
+  tankL:std({color:0x1f4f86,roughness:.45}),
+  orange:std({color:0xe0782c,roughness:.45}),
+  white:std({color:0xf2f2ee,roughness:.5}),
+  yellow:std({color:0xf0c419,roughness:.55}),
+  green2:std({color:0x2f8f4e,roughness:.55}),
+  grey:std({color:0x9aa1a7,roughness:.5,metalness:.3}),
+  grass:std({map:grassT,roughness:1}),
+  gravel:std({map:gravelT,roughness:1}),
+  plaster:std({map:plasterT,roughness:.95}),
+  corr:std({map:corrT,metalness:.6,roughness:.45,side:THREE.DoubleSide}),
+  mulch:std({map:mulchT,metalness:.55,roughness:.45}),
+  soil:std({map:soilT,roughness:1}),
+  bush:std({color:0x3d6e27,roughness:.8,flatShading:true}),
+  foliage:std({color:0xffffff,roughness:.85,flatShading:true}),
+  bark:std({color:0x6a5039,roughness:.95}),
+  water:std({map:waterT,transparent:true,opacity:.85,roughness:.1,depthWrite:false}),
+  stream:std({color:0xbfe6f5,transparent:true,opacity:.55,roughness:.05}),
+  led:std({color:0x222226,emissive:0xff4fae,emissiveIntensity:0,roughness:.4}),
+  lamp:std({color:0xfff2d0,emissive:0xffc76b,emissiveIntensity:0}),
+  screen:new THREE.MeshBasicMaterial({map:screenT,toneMapped:false}),
+  hills:std({color:0x5f7d47,roughness:1,flatShading:true}),
+};
+
+/* ================= instancing helpers ================= */
+const G={box:new THREE.BoxGeometry(1,1,1),cyl:new THREE.CylinderGeometry(.5,.5,1,12),sph:new THREE.SphereGeometry(.5,16,12)};
+const insts=new Map();let XF=null;
+function addI(geo,mat,m,color){if(XF)m.premultiply(XF);const k=geo.uuid+mat.uuid;let e=insts.get(k);if(!e){e={geo,mat,ms:[],cs:[]};insts.set(k,e)}e.ms.push(m);if(color)e.cs.push(color)}
+function flush(parent=scene){for(const e of insts.values()){const im=new THREE.InstancedMesh(e.geo,e.mat,e.ms.length);e.ms.forEach((m,i)=>im.setMatrixAt(i,m));if(e.cs.length===e.ms.length)e.cs.forEach((c,i)=>im.setColorAt(i,c));im.castShadow=im.receiveShadow=true;im.frustumCulled=false;parent.add(im)}insts.clear()}
+function mBar(a,b,w,d){const A=V(...a),B=V(...b),dir=B.clone().sub(A),len=dir.length();const q=new THREE.Quaternion().setFromUnitVectors(UP,dir.normalize());return new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5),q,V(w,len,d??w))}
+const bar=(a,b,w,mat,d)=>addI(G.box,mat,mBar(a,b,w,d));
+const pipe=(a,b,r,mat)=>addI(G.cyl,mat,mBar(a,b,2*r,2*r));
+const TRS=(x,y,z,sx,sy,sz,ry=0,rx=0,rz=0)=>new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz,'YXZ')),V(sx,sy,sz));
+const boxI=(x,y,z,w,h,d,mat,ry=0)=>addI(G.box,mat,TRS(x,y,z,w,h,d,ry));
+const cylI=(x,y,z,r,h,mat)=>addI(G.cyl,mat,TRS(x,y,z,2*r,h,2*r));
+function mesh(geo,mat,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
+function meshBar(a,b,w,mat,parent,d){const m=new THREE.Mesh(G.box,mat);mBar(a,b,w,d).decompose(m.position,m.quaternion,m.scale);m.castShadow=true;parent.add(m);return m}
+
+/* ================= greenhouse dimensions ================= */
+const GH=5,RH=.8,KN=.5,SL=Math.hypot(2,RH),SLOPE=Math.atan2(RH,2);
+const spans=[-2,2],cols=[-10,-6,-2,2,6,10],trussX=[-6,-2,2,6];
+const roofY=z=>{const zr=z<0?-2:2;return GH+RH*(1-Math.min(1,Math.abs(z-zr)/2))};
+const glassGeos=[];
+function glassPlane(w,h,m){const g=new THREE.PlaneGeometry(w,h);g.applyMatrix4(m);glassGeos.push(g)}
+
+/* ---- floor, kneewall ---- */
+mesh(new THREE.BoxGeometry(20,.04,8),M.cloth,0,.02,0);
+{const c=new THREE.BoxGeometry(20,.05,1.2);const t=concT.clone();t.repeat.set(10,1);t.needsUpdate=true;mesh(c,std({map:t,roughness:.9}),0,.03,0);
+ mesh(new THREE.BoxGeometry(2.2,.05,8),M.conc,-8.9,.031,0)}
+boxI(0,KN/2,-4,20.15,KN,.16,M.conc);boxI(0,KN/2,4,20.15,KN,.16,M.conc);
+boxI(10,KN/2,0,.16,KN,8,M.conc);
+boxI(-10,KN/2,-2.65,.16,KN,2.8,M.conc);boxI(-10,KN/2,2.65,.16,KN,2.8,M.conc);
+/* apron outside */
+{const t=concT.clone();t.repeat.set(12,6);t.needsUpdate=true;const am=std({map:t,roughness:.95});
+ mesh(new THREE.BoxGeometry(22.4,.03,10.4),am,0,.012,0).receiveShadow=true}
+
+/* ---- columns & posts ---- */
+for(const x of cols)for(const z of[-4,4])bar([x,0,z],[x,GH,z],.12,M.steel);
+for(const z of[-2,2])bar([10,0,z],[10,roofY(z),z],.09,M.steel);
+bar([10,0,0],[10,GH,0],.09,M.steel);
+for(const z of[-2,2])bar([-10,0,z],[-10,roofY(z),z],.09,M.steel);
+bar([-10,2.78,0],[-10,GH,0],.08,M.steel);
+/* wind bracing in end bays */
+for(const z of[-4.06,4.06]){bar([-10,KN,z],[-6,GH-.1,z],.02,M.steel);bar([-6,KN,z],[-10,GH-.1,z],.02,M.steel);bar([6,KN,z],[10,GH-.1,z],.02,M.steel);bar([10,KN,z],[6,GH-.1,z],.02,M.steel)}
+
+/* ---- gutters (extruded U profile) ---- */
+function gutter(z,w){const s=new THREE.Shape();const pts=[[-w/2,0],[-w/2,-.05],[-w/2+.03,-.18],[w/2-.03,-.18],[w/2,-.05],[w/2,0],[w/2-.02,0],[w/2-.02,-.045],[w/2-.045,-.16],[-w/2+.045,-.16],[-w/2+.02,-.045],[-w/2+.02,0]];
+  s.moveTo(...pts[0]);pts.slice(1).forEach(p=>s.lineTo(...p));const g=new THREE.ExtrudeGeometry(s,{depth:20.4,bevelEnabled:false});g.rotateY(Math.PI/2);g.translate(-10.2,0,0);mesh(g,M.alu,0,GH+.02,z)}
+gutter(-4,.2);gutter(0,.3);gutter(4,.2);
+/* downpipes */
+for(const z of[-4,0,4])for(const x of[-10.32,10.32]){pipe([x,GH-.1,z],[x,.08,z],.045,M.pvcG);boxI(x*.99+(x<0?-.0:.0),GH-.06,z,.16,.1,.1,M.pvcG);pipe([x,.12,z],[x+(x<0?-.25:.25),.04,z],.045,M.pvcG)}
+
+/* ---- trellis girders (8 m) ---- */
+const TT=GH-.2,TB=GH-.78;
+for(const x of trussX){bar([x,TT,-4],[x,TT,4],.06,M.steel);bar([x,TB,-4],[x,TB,4],.06,M.steel);
+  for(let z=-4;z<=4;z+=1){bar([x,TB,z],[x,TT,z],.035,M.steel);if(z<4)bar([x,(z+4)%2?TT:TB,z],[x,(z+4)%2?TB:TT,z+1],.03,M.steel)}
+  for(const zc of spans){bar([x,TT,zc],[x,GH+RH,zc],.04,M.steel);bar([x,TT,zc-1.2],[x,GH+RH-.05,zc-.05],.03,M.steel);bar([x,TT,zc+1.2],[x,GH+RH-.05,zc+.05],.03,M.steel)}}
+for(const x of[-10,10]){bar([x,GH-.05,-4],[x,GH-.05,4],.08,M.steel)}
+
+/* ---- side walls ---- */
+for(const z of[-4,4]){
+  glassPlane(20,GH-KN,TRS(0,(GH+KN)/2,z*1.0005,1,1,1));
+  for(let x=-10;x<=10;x+=1)if(!cols.includes(x))bar([x,KN,z],[x,GH,z],.04,M.alu,.06);
+  for(const y of[KN+.02,1.95,3.45])bar([-10,y,z],[10,y,z],.05,M.alu,.06);}
+
+/* ---- gable ends ---- */
+function gableShape(door,fans){const s=new THREE.Shape();const p=door?[[-4,KN],[-1.25,KN],[-1.25,2.78],[1.25,2.78],[1.25,KN],[4,KN],[4,GH],[2,GH+RH],[0,GH],[-2,GH+RH],[-4,GH]]:[[-4,KN],[4,KN],[4,GH],[2,GH+RH],[0,GH],[-2,GH+RH],[-4,GH]];
+  s.moveTo(...p[0]);p.slice(1).forEach(q=>s.lineTo(...q));
+  if(fans)for(const z of[-2,2]){const h=new THREE.Path();h.moveTo(z-.68,.92);h.lineTo(z+.68,.92);h.lineTo(z+.68,2.28);h.lineTo(z-.68,2.28);s.holes.push(h)}
+  return s}
+for(const [x,door] of[[-10,true],[10,false]]){
+  const g=new THREE.ShapeGeometry(gableShape(door,!door));g.rotateY(-Math.PI/2);g.translate(x*1.0005,0,0);glassGeos.push(g);
+  for(let z=-3;z<=3;z+=1){if(z===0||z===-2||z===2)continue;const y0=door&&Math.abs(z)<1.3?2.78:KN;if(!door&&Math.abs(Math.abs(z)-2)<.75)continue;bar([x,y0,z],[x,roofY(z),z],.04,M.alu,.06)}
+  for(const y of[KN+.02,1.95,3.45])for(const [a,b] of(door?[[-4,-1.25],[1.25,4]]:[[-4,-2.7],[-1.3,1.3],[2.7,4]]))bar([x,y,a],[x,y,b],.05,M.alu,.06);
+  if(door)bar([x,3.45,-1.25],[x,3.45,1.25],.05,M.alu,.06);
+  for(const zc of spans){bar([x,GH,zc-2],[x,GH+RH,zc],.06,M.alu);bar([x,GH,zc+2],[x,GH+RH,zc],.06,M.alu)}}
+
+/* ---- roof: ridges, glazing bars, fixed panes, vents ---- */
+const vents=[];const MAXV=28*D2R;
+const ventSide=(b,s)=>((b+s)%2?1:-1);
+for(let si=0;si<2;si++){const zc=spans[si];
+  bar([-10.05,GH+RH+.015,zc],[10.05,GH+RH+.015,zc],.07,M.alu,.09);
+  for(const s of[-1,1]){
+    const phi=Math.atan2(2*s,-RH),q=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),phi);
+    for(let x=-10;x<=10;x++)bar([x,GH+RH,zc],[x,GH+.02,zc+2*s],.035,M.alu,.05);
+    for(let k=-10;k<10;k++){const cx=k+.5;const b=Math.floor((cx+10)/4),c=-8+4*b;if(Math.abs(cx-c)<1&&ventSide(b,si)===s)continue;
+      glassGeos.push(new THREE.PlaneGeometry(1,SL).applyMatrix4(new THREE.Matrix4().compose(V(cx,GH+RH/2+.012,zc+s),q,V(1,1,1))))}
+  }
+  /* vents */
+  for(let b=0;b<5;b++){const s=ventSide(b,si),c=-8+4*b;const pv=new THREE.Group();pv.position.set(c,GH+RH+.03,zc);scene.add(pv);
+    const phi=Math.atan2(2*s,-RH);const gm=new THREE.Mesh(new THREE.PlaneGeometry(2,SL),M.glass);gm.position.set(0,-RH/2+.01,s);gm.rotation.x=phi;pv.add(gm);
+    const W=.045;meshBar([-1,0,0],[-1,-RH,2*s],W,M.alu,pv);meshBar([1,0,0],[1,-RH,2*s],W,M.alu,pv);meshBar([0,0,0],[0,-RH,2*s],.03,M.alu,pv);
+    meshBar([-1,-RH,2*s],[1,-RH,2*s],W,M.alu,pv);meshBar([-1,0,.04*s],[1,0,.04*s],W,M.alu,pv);
+    const rack=new THREE.Mesh(G.box,M.steel);rack.castShadow=true;scene.add(rack);
+    vents.push({pv,s,rack,base:V(c,GH-.32,zc+s*1.5),edge:V(0,-RH*.85,2*s*.85)});}
+  for(const s of[-1,1])pipe([-10,GH-.32,zc+s*1.5],[10,GH-.32,zc+s*1.5],.022,M.steel);
+  /* ridge drive motors */
+  boxI(-9.6,GH-.32,zc+1.5,.3,.22,.22,M.grey);boxI(-9.6,GH-.32,zc-1.5,.3,.22,.22,M.grey);
+}
+{const g=mergeGeometries(glassGeos);const m=new THREE.Mesh(g,M.glass);m.receiveShadow=false;m.castShadow=false;scene.add(m)}
+
+/* ---- door (double sliding, one leaf open) ---- */
+bar([-10,0,-1.25],[-10,2.82,-1.25],.08,M.alu);bar([-10,0,1.25],[-10,2.82,1.25],.08,M.alu);bar([-10,2.78,-1.25],[-10,2.78,1.25],.08,M.alu);
+bar([-10.12,2.86,-2.7],[-10.12,2.86,2.7],.05,M.alu,.08);
+function doorLeaf(z0,z1,x){const zm=(z0+z1)/2;bar([x,.02,z0],[x,2.72,z0],.05,M.alu);bar([x,.02,z1],[x,2.72,z1],.05,M.alu);bar([x,2.7,z0],[x,2.7,z1],.05,M.alu);bar([x,.04,z0],[x,.04,z1],.06,M.alu);bar([x,.55,z0],[x,.55,z1],.04,M.alu);
+  boxI(x,.3,zm,.02,.5,z1-z0-.04,M.alu);glassPlane(z1-z0-.04,2.1,TRS(x,1.63,zm,1,1,1,Math.PI/2));boxI(x-.04,1.05,z0+.08*(z0<0?1:-1)+(z1-z0)*(z0<0?.94:0),.03,.28,.025,M.dark)}
+doorLeaf(-2.45,-1.2,-10.1);doorLeaf(0,1.25,-10.1);
+/* footbath */
+boxI(-10.75,.04,0,.7,.07,1.8,std({color:0x2f6db0,roughness:.5}));
+
+/* ================= interior: NFT tables ================= */
+const tableZ=[[1.4,1],[3.15,.75],[-1.4,.95],[-3.15,.45]];/* center z, growth stage */
+const tilt=Math.atan2(.07,7.2);
+const lettuceG=[],lettuceM=[[],[],[]];
+function leafGeo(o){const {len,wid,sl=6,sw=4,cup=0,droop=0,ruffle=0,lobes=0,pet=0,c1,c2,petW=.006}=o;
+  const P=[],C=[],I=[];const a=new THREE.Color(c1),b=new THREE.Color(c2),c=new THREE.Color();const rows=[];
+  if(pet>0)rows.push([0,petW,-1]);
+  for(let i=0;i<=sl;i++){const v=i/sl;let w=wid*Math.pow(Math.sin(Math.PI*Math.min(v*1.04,1)),.7)*(v<.45?.6+.9*v:1);if(lobes)w*=1+.22*Math.sin(v*Math.PI*lobes*2);rows.push([pet+v*len,w,v])}
+  rows.forEach(([z,w,v])=>{for(let j=0;j<=sw;j++){const u=j/sw*2-1,vv=Math.max(v,0);
+    const y=cup*u*u*w*.5-droop*vv*vv*len+ruffle*Math.sin(u*7+vv*19)*Math.abs(u)*w*.3;P.push(u*w/2,y,z);c.copy(a).lerp(b,v<0?0:Math.min(1,Math.abs(u)*.75+vv*.35));C.push(c.r,c.g,c.b)}});
+  for(let i=0;i<rows.length-1;i++)for(let j=0;j<sw;j++){const k=i*(sw+1)+j;I.push(k,k+sw+1,k+1,k+1,k+sw+1,k+sw+2)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setIndex(I);g.computeVertexNormals();return g}
+function rosette(red){const parts=[];const n=12;for(let k=0;k<n;k++){const f=k/n;const len=.12-.055*f;
+  const g=leafGeo({len,wid:len*1.05,sl:5,sw:4,cup:.55,droop:.12*(1-f),ruffle:.55,c1:red?'#d7e6a0':'#e4f2b4',c2:red?(f<.75?'#7d2a36':'#8f5a3a'):(f<.5?'#5a962a':'#93c64a')});
+  g.rotateX(-(.3+f*1.0));g.rotateY(k*2.39996+rnd(-.25,.25));parts.push(g)}return mergeGeometries(parts)}
+lettuceG[0]=rosette(false);lettuceG[1]=rosette(true);
+let nLet=0;
+for(const [tz,stage] of tableZ){
+  XF=new THREE.Matrix4().compose(V(-3.8,0,tz),new THREE.Quaternion().setFromAxisAngle(V(0,0,1),tilt),V(1,1,1));
+  for(const x of[-3.6,-1.8,0,1.8,3.6])for(const z of[-.6,.6])bar([x,0,z],[x,.9,z],.04,M.steel);
+  for(const x of[-3.6,-1.8,0,1.8,3.6])bar([x,.88,-.62],[x,.88,.62],.04,M.steel);
+  for(const z of[-.6,.6]){bar([-3.65,.88,z],[3.65,.88,z],.04,M.steel);bar([-3.6,.25,z],[3.6,.25,z],.03,M.steel)}
+  const gz=[-.55,-.33,-.11,.11,.33,.55];
+  for(const z of gz){boxI(0,.93,z,7.3,.06,.1,M.pvc);
+    for(let i=0;i<36;i++){const x=-3.5+i*.2;cylI(x,.965,z,.026,.012,M.pot);
+      const red=Math.abs(tz)<2&&tz<0;const sc=stage*rnd(.88,1.12);
+      const m=TRS(x,.966,z,sc,sc*rnd(.9,1.1),sc,R()*6.3);m.premultiply(XF);
+      const col=new THREE.Color().setHSL(rnd(-.015,.015)+(red?0:.0),0,1).multiplyScalar(rnd(.85,1.08));
+      lettuceM[red?1:0].push([m,new THREE.Color(rnd(.85,1.05),rnd(.9,1.06),rnd(.85,1))]);nLet++}
+    bar([3.6,.96,z],[3.7,1.02,z],.006,M.black)}
+  pipe([3.72,1.03,-.66],[3.72,1.03,.66],.02,M.pvcG);
+  boxI(-3.73,.87,0,.14,.1,1.4,M.pvc);
+  pipe([-3.73,.82,0],[-3.73,0,0],.03,M.pvcG);
+  XF=null;}
+for(const k of[0,1]){const im=new THREE.InstancedMesh(lettuceG[k],M.leaf,lettuceM[k].length);lettuceM[k].forEach(([m,c],i)=>{im.setMatrixAt(i,m);im.setColorAt(i,c)});im.castShadow=im.receiveShadow=true;im.frustumCulled=false;scene.add(im)}
+/* collection water + streams */
+const flowGroup=new THREE.Group();scene.add(flowGroup);
+{const streams=[];for(const [tz] of tableZ){for(const z of[-.55,-.33,-.11,.11,.33,.55]){streams.push(new THREE.Matrix4().compose(V(-7.43,.905,tz+z),new THREE.Quaternion(),V(.012,.05,.012)))}
+  const wm=new THREE.Mesh(new THREE.PlaneGeometry(.1,1.36),M.water);wm.rotation.x=-Math.PI/2;wm.position.set(-7.53,.91,tz);flowGroup.add(wm)}
+  const im=new THREE.InstancedMesh(G.cyl,M.stream,streams.length);streams.forEach((m,i)=>im.setMatrixAt(i,m));im.frustumCulled=false;flowGroup.add(im)}
+/* supply pipework */
+for(const s of[-1,1]){pipe([-8.3,.12,s*2.27],[-.05,.12,s*2.27],.025,M.pvcG);pipe([-.05,.12,s*2.27],[-.05,1.04,s*2.27],.025,M.pvcG);pipe([-.07,1.04,s*.7],[-.07,1.04,s*3.82],.025,M.pvcG)}
+pipe([-8.3,.0,-2.27],[-8.3,.0,2.27],.025,M.pvcG);boxI(-8.3,.06,0,.22,.01,1.22,M.steel);
+
+/* ================= interior: vine crops ================= */
+const melonLeaf=leafGeo({len:.17,wid:.22,sl:7,sw:6,cup:-.06,droop:.4,ruffle:.12,lobes:2.5,pet:.1,c1:'#86b257',c2:'#3c6b25'});
+const tomLeaf=(()=>{const parts=[leafGeo({len:.3,wid:.008,sl:3,sw:1,c1:'#6f9a3d',c2:'#6f9a3d'})];
+  for(let i=0;i<7;i++){const t=.05+i*.042,side=i%2?1:-1;const l=leafGeo({len:.07-i*.002,wid:.04,sl:4,sw:3,cup:.15,droop:.1,ruffle:.25,pet:.008,c1:'#79a446',c2:'#3a6a22'});
+    l.rotateY(side*1.05);l.translate(0,0,t);parts.push(l)}
+  const tl=leafGeo({len:.075,wid:.045,sl:4,sw:3,cup:.15,ruffle:.25,c1:'#79a446',c2:'#3a6a22'});tl.translate(0,0,.3);parts.push(tl);
+  const g=mergeGeometries(parts);const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)-1.4*p.getZ(i)**2);g.computeVertexNormals();return g})();
+function stemVariants(H,r){const out=[];for(let v=0;v<4;v++){const pts=[];for(let i=0;i<=6;i++){const t=i/6;pts.push(V(Math.sin(t*5+v)*.025+(t*.02),t*H,Math.cos(t*4+v*2)*.02))}
+  const curve=new THREE.CatmullRomCurve3(pts);out.push({curve,geo:new THREE.TubeGeometry(curve,28,r,5,false)})}return out}
+const melStems=stemVariants(1.95,.009),tomStems=stemVariants(2.6,.011);
+const bagG=(()=>{const g=new THREE.CylinderGeometry(.145,.12,.28,14,3);const p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+rnd(-.05,.05);p.setX(i,p.getX(i)*k);p.setZ(i,p.getZ(i)*k)}g.computeVertexNormals();return g})();
+const cocoG=new THREE.CylinderGeometry(.135,.13,.012,14);
+const stemI=new Map(),leafI={m:[],t:[]},fruitI=[],melonI=[];
+const rowsZ=[1.0,1.45,2.6,3.05];let nMel=0,nTom=0;
+const tomCols=[0xd32a1c,0xe0451f,0xe8812c,0x8db640];
+for(const s of[-1,1])for(const rz of rowsZ){const z=s*rz,isMel=s<0;
+  bar([.7,3.4,z],[9.65,3.4,z],.006,M.steel);for(const x of[2,6])bar([x,TB,z],[x,3.4,z],.008,M.steel);
+  pipe([.6,.03,z+.17*Math.sign(z)],[9.7,.03,z+.17*Math.sign(z)],.008,M.black);
+  for(let x=1.0;x<=9.41;x+=.5){const px=x+rnd(-.03,.03);
+    addI(bagG,M.black,TRS(px,.14,z,1,1,1,R()*6.3));addI(cocoG,M.coco,TRS(px,.282,z,1,1,1));
+    bar([px+.05,.3,z],[px+.08,.03,z+.17*Math.sign(z)],.004,M.black);
+    bar([px,.3,z],[px+.02,3.4,z],.004,M.twine);
+    const vs=(isMel?melStems:tomStems)[Math.floor(R()*4)],ry=R()*6.3;const P=TRS(px,.29,z,1,rnd(.9,1.05),1,ry);
+    const key=vs.geo.uuid;if(!stemI.has(key))stemI.set(key,{geo:vs.geo,ms:[]});stemI.get(key).ms.push(P.clone());
+    const nL=isMel?17:14;
+    for(let k=0;k<nL;k++){const t=.08+k/nL*.9,p=vs.curve.getPointAt(t);const sc=(isMel?1:1.05)*(1-t*.35)*rnd(.85,1.15);
+      const L=new THREE.Matrix4().compose(p,new THREE.Quaternion().setFromEuler(new THREE.Euler(-rnd(.05,.45),k*2.4+rnd(-.3,.3),0,'YXZ')),V(sc,sc,sc));
+      (isMel?leafI.m:leafI.t).push(P.clone().multiply(L))}
+    if(isMel){nMel++;const p=vs.curve.getPointAt(rnd(.36,.46)).applyMatrix4(P);const a=R()*6.3,off=V(Math.cos(a)*.13,-.14,Math.sin(a)*.13);const f=p.clone().add(off);
+      melonI.push(TRS(f.x,f.y,f.z,.17,.165,.17,R()*6.3));bar([p.x,p.y,p.z],[f.x,f.y+.08,f.z],.008,M.stem);bar([f.x,f.y+.08,f.z],[f.x,3.4,f.z],.003,M.twine)}
+    else{nTom++;for(let tr=0;tr<4;tr++){const p=vs.curve.getPointAt(.14+tr*.15).applyMatrix4(P);const a=R()*6.3,d=V(Math.cos(a),0,Math.sin(a));const b0=p.clone().add(d.clone().multiplyScalar(.07)).add(V(0,-.05,0));
+      bar([p.x,p.y,p.z],[b0.x,b0.y,b0.z],.006,M.stem);const n=5+Math.floor(R()*3);
+      for(let f=0;f<n;f++){const q=b0.clone().add(d.clone().multiplyScalar(f*.028)).add(V((f%2?1:-1)*.022*d.z,-.035-f*.012,(f%2?-1:1)*.022*d.x));const r=rnd(.029,.036)*(1-f*.04);
+        const col=new THREE.Color(tomCols[Math.min(3,tr+(R()<.25?1:0))]);fruitI.push([TRS(q.x,q.y,q.z,r*2,r*1.75,r*2),col])}}}
+  }}
+for(const e of stemI.values()){const im=new THREE.InstancedMesh(e.geo,M.stem,e.ms.length);e.ms.forEach((m,i)=>im.setMatrixAt(i,m));im.castShadow=true;im.frustumCulled=false;scene.add(im)}
+for(const [g,list] of[[melonLeaf,leafI.m],[tomLeaf,leafI.t]]){const im=new THREE.InstancedMesh(g,M.leaf,list.length);list.forEach((m,i)=>{im.setMatrixAt(i,m);im.setColorAt(i,new THREE.Color(rnd(.82,1.05),rnd(.88,1.05),rnd(.8,1)))});im.castShadow=im.receiveShadow=true;im.frustumCulled=false;scene.add(im)}
+{const g=new THREE.SphereGeometry(.5,24,18);const im=new THREE.InstancedMesh(g,M.melon,melonI.length);melonI.forEach((m,i)=>im.setMatrixAt(i,m));im.castShadow=true;im.frustumCulled=false;scene.add(im)}
+{const im=new THREE.InstancedMesh(G.sph,M.fruit,fruitI.length);fruitI.forEach(([m,c],i)=>{im.setMatrixAt(i,m);im.setColorAt(i,c)});im.castShadow=true;im.frustumCulled=false;scene.add(im)}
+document.getElementById('nLet').textContent=nLet.toLocaleString('id-ID')+' lubang tanam';
+document.getElementById('nVine').textContent=nMel+' / '+nTom+' tanaman';
+
+/* ================= equipment zone ================= */
+/* nutrient tank */
+mesh(new THREE.CylinderGeometry(.6,.6,1.25,28),M.tank,-9.15,.66,3.0);
+for(const y of[.25,.5,.75,1.0])addI(new THREE.TorusGeometry(.6,.022,6,28),M.tankL,TRS(-9.15,y+.04,3.0,1,1,1,0,Math.PI/2));
+mesh(new THREE.CylinderGeometry(.26,.26,.07,20),M.tankL,-9.15,1.32,3.0);
+{const lm=new THREE.Mesh(new THREE.PlaneGeometry(.75,.36),new THREE.MeshStandardMaterial({map:labelT([['Tandon nutrisi','700 62px'],['1.000 L','600 56px']]),transparent:true,roughness:.6}));lm.position.set(-8.75,.85,2.55);lm.rotation.y=Math.PI*.78;scene.add(lm)}
+/* stock A/B on pallet */
+boxI(-9.5,.07,1.6,.7,.12,1.25,M.wood);
+for(const [z,t] of[[1.3,'A'],[1.9,'B']]){mesh(new THREE.CylinderGeometry(.22,.22,.55,20),M.white,-9.5,.41,z);mesh(new THREE.CylinderGeometry(.08,.08,.05,12),M.tankL,-9.5,.71,z);
+  const lm=new THREE.Mesh(new THREE.PlaneGeometry(.24,.24),new THREE.MeshStandardMaterial({map:labelT([[t,'800 190px']],256,256,null,'#1f4f86'),transparent:true}));lm.position.set(-9.27,.45,z);lm.rotation.y=Math.PI/2;scene.add(lm);
+  pipe([-9.5,.7,z],[-9.5,1.0,z],.008,M.black);pipe([-9.5,1.0,z],[-9.15,1.0,2.6],.008,M.black)}
+/* pump on plinth */
+boxI(-8.35,.06,3.05,.7,.12,.45,M.conc);
+addI(G.cyl,M.tank,TRS(-8.45,.27,3.05,.22,.3,.22,0,0,Math.PI/2));addI(G.cyl,M.grey,TRS(-8.18,.27,3.05,.2,.16,.2,0,0,Math.PI/2));
+pipe([-8.75,.2,3.0],[-8.6,.27,3.05],.025,M.pvcG);pipe([-8.18,.27,3.05],[-8.18,.27,2.27],.025,M.pvcG);pipe([-8.18,.27,2.27],[-8.18,.12,2.27],.025,M.pvcG);pipe([-8.3,.12,2.27],[-8.1,.12,2.27],.025,M.pvcG);
+cylI(-7.85,.12,2.27,.07,.22,std({color:0xc4302b,roughness:.5}));
+/* return pipe into tank */
+pipe([-8.75,1.15,2.7],[-8.75,1.15,1.2],.025,M.pvcG);
+/* control panel */
+for(const z of[-2.2,-1.6])bar([-9.62,0,z],[-9.62,1.8,z],.05,M.steel);
+boxI(-9.55,1.35,-1.9,.22,.8,.6,M.grey);
+{const sm=new THREE.Mesh(new THREE.PlaneGeometry(.42,.27),M.screen);sm.position.set(-9.435,1.47,-1.9);sm.rotation.y=Math.PI/2;scene.add(sm)}
+for(let i=0;i<3;i++)addI(G.sph,[std({color:0x30d158,emissive:0x30d158,emissiveIntensity:.8}),std({color:0xffcc00,emissive:0xffcc00,emissiveIntensity:.6}),std({color:0xff3b30,emissive:0xff3b30,emissiveIntensity:.3})][i],TRS(-9.44,1.12,-2.05+i*.08,.03,.03,.03));
+pipe([-9.55,1.75,-1.9],[-9.55,GH-.8,-1.9],.02,M.dark);
+/* seedling rack */
+{const x0=-9.45,x1=-8.85,z0=-3.85,z1=-2.55;for(const x of[x0,x1])for(const z of[z0,z1])bar([x,0,z],[x,1.65,z],.03,M.steel);
+ const sprout=(()=>{const a=leafGeo({len:.018,wid:.012,sl:2,sw:2,cup:.2,c1:'#9fd067',c2:'#5d9b32'}),b=a.clone();a.rotateX(-.4);b.rotateX(-.4);b.rotateY(Math.PI);const st=leafGeo({len:.03,wid:.003,sl:1,sw:1,c1:'#b8d98a',c2:'#b8d98a'});st.rotateX(-Math.PI/2);a.translate(0,.03,0);b.translate(0,.03,0);return mergeGeometries([a,b,st])})();
+ for(const y of[.45,.95,1.45]){boxI((x0+x1)/2,y,(z0+z1)/2,.64,.025,1.34,M.steel);
+   for(const tz of[-3.55,-2.9]){boxI(-9.15,y+.04,tz,.54,.05,.55,M.black);for(let i=0;i<8;i++)for(let j=0;j<8;j++)addI(sprout,M.leaf,TRS(-9.39+i*.068,y+.065,tz-.24+j*.068,1,rnd(.8,1.3),1,R()*6.3),new THREE.Color(1,1,1))}}}
+/* harvest crates */
+function crate(x,y,z,mat){boxI(x,y+.01,z,.5,.02,.35,mat);boxI(x,y+.14,z-.17,.5,.28,.015,mat);boxI(x,y+.14,z+.17,.5,.28,.015,mat);boxI(x-.245,y+.14,z,.015,.28,.35,mat);boxI(x+.245,y+.14,z,.015,.28,.35,mat)}
+crate(-8.35,0,-3.55,M.yellow);crate(-8.35,.29,-3.55,M.yellow);crate(-8.35,0,-3.15,M.green2);crate(-8.35,.29,-3.15,M.yellow);crate(-8.35,.58,-3.35,M.green2);
+
+/* ================= climate equipment ================= */
+const spinners=[];
+function bladeSet(n,r,parent){const g=new THREE.Group();for(let i=0;i<n;i++){const b=new THREE.Mesh(G.box,M.steel);b.scale.set(.012,r*.95,r*.42);b.position.y=r*.5;const p=new THREE.Group();b.rotation.y=.45;p.add(b);p.rotation.x=i*2*Math.PI/n;g.add(p)}
+  const hub=new THREE.Mesh(G.cyl,M.dark);hub.scale.set(r*.3,.08,r*.3);hub.rotation.z=Math.PI/2;g.add(hub);parent.add(g);return g}
+/* exhaust fans on east wall */
+for(const z of[-2,2]){const f=new THREE.Group();f.position.set(9.78,1.6,z);scene.add(f);
+  const fr=.69;[[0,fr,0,.42,.05,1.42],[0,-fr,0,.42,.05,1.42],[0,0,fr,.42,1.42,.05],[0,0,-fr,.42,1.42,.05]].forEach(a=>{const m=new THREE.Mesh(G.box,M.steel);m.position.set(a[0],a[1],a[2]);m.scale.set(a[3],a[4],a[5]);m.castShadow=true;f.add(m)});
+  const sh=new THREE.Mesh(new THREE.CylinderGeometry(.63,.63,.4,32,1,true),std({color:0xb5bcc2,metalness:.7,roughness:.4,side:THREE.DoubleSide}));sh.rotation.z=Math.PI/2;f.add(sh);
+  for(let i=1;i<=5;i++){const t=new THREE.Mesh(new THREE.TorusGeometry(i*.12,.004,4,40),M.steel);t.rotation.y=Math.PI/2;t.position.x=-.22;f.add(t)}
+  for(let i=0;i<11;i++){const l=new THREE.Mesh(G.box,M.alu);l.scale.set(.008,.11,1.34);l.position.set(.2,-.62+i*.124,0);l.rotation.z=.6;f.add(l)}
+  const bl=bladeSet(6,.58,f);bl.position.x=-.02;spinners.push({g:bl,speed:9});}
+/* HAF circulation fans */
+for(const x of[-2,6])for(const z of[-2,2]){const f=new THREE.Group();f.position.set(x+.35,3.75,z);scene.add(f);
+  const sh=new THREE.Mesh(new THREE.CylinderGeometry(.27,.27,.32,28,1,true),std({color:0xe8e8e4,roughness:.5,side:THREE.DoubleSide}));sh.rotation.z=Math.PI/2;f.add(sh);
+  for(const gx of[-.17,.17])for(let i=1;i<=3;i++){const t=new THREE.Mesh(new THREE.TorusGeometry(i*.085,.003,4,28),M.steel);t.rotation.y=Math.PI/2;t.position.x=gx;f.add(t)}
+  const bl=bladeSet(5,.24,f);spinners.push({g:bl,speed:(z>0?1:-1)*14});
+  bar([x+.25,3.95,z],[x,TB,z],.008,M.steel);bar([x+.45,3.95,z],[x,TB,z],.008,M.steel);}
+/* misting lines + nozzles */
+const nozzles=[];
+for(const z of[-2,2]){pipe([-8,4.05,z],[9.6,4.05,z],.012,M.black);for(const x of trussX)bar([x,TB,z],[x,4.05,z],.006,M.steel);
+  for(let x=-7;x<=9.6;x+=1.5){bar([x,4.05,z],[x,3.95,z],.006,M.black);addI(new THREE.ConeGeometry(.015,.03,8),M.dark,TRS(x,3.935,z,1,1,1));nozzles.push(V(x,3.92,z))}}
+/* LED grow lights */
+const growLights=[];
+for(let b=0;b<5;b++)for(const zc of spans)for(const dz of[-.85,.85]){const x=-8+4*b,z=zc+dz;
+  boxI(x,4.02,z,1.15,.05,.11,M.led);bar([x-.5,4.04,z],[x-.5,TB,z],.004,M.steel);bar([x+.5,4.04,z],[x+.5,TB,z],.004,M.steel);}
+for(const [x,z] of[[-6,-2],[-6,2],[-1,-2],[-1,2],[4,-2],[4,2],[8.5,-2],[8.5,2]]){const l=new THREE.PointLight(0xff5fb4,0,11,1.6);l.position.set(x,3.7,z);scene.add(l);growLights.push(l)}
+/* climate sensor box */
+bar([2,TB,0],[2,2.35,0],.004,M.steel);boxI(2,2.15,0,.18,.38,.18,M.white);boxI(2,2.37,0,.22,.03,.22,M.white);
+
+flush();
+
+/* ================= mist particles ================= */
+const mist=(()=>{const per=70,n=nozzles.length*per;const pos=new Float32Array(n*3),dir=new Float32Array(n*3),ph=new Float32Array(n);
+  nozzles.forEach((p,k)=>{for(let i=0;i<per;i++){const j=k*per+i;pos.set([p.x,p.y,p.z],j*3);const a=R()*6.3,r=rnd(.1,.7);dir.set([Math.cos(a)*r,-rnd(.3,.9),Math.sin(a)*r],j*3);ph[j]=R()}});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('aDir',new THREE.BufferAttribute(dir,3));g.setAttribute('aPh',new THREE.BufferAttribute(ph,1));
+  const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uT:{value:0},uOn:{value:0},uMap:{value:mistSprite},uScale:{value:innerHeight}},
+    vertexShader:`uniform float uT,uOn,uScale;attribute vec3 aDir;attribute float aPh;varying float vA;void main(){float l=fract(uT*.45+aPh);vec3 p=position+aDir*l*1.7+vec3(0.,-l*l*.6,0.);vec4 mv=modelViewMatrix*vec4(p,1.);vA=uOn*(1.-l)*smoothstep(0.,.08,l);gl_PointSize=uScale*(.05+l*.22)/-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform sampler2D uMap;varying float vA;void main(){float a=texture2D(uMap,gl_PointCoord).a*vA*.32;if(a<.004)discard;gl_FragColor=vec4(vec3(.95),a);}`});
+  const pts=new THREE.Points(g,mat);pts.frustumCulled=false;scene.add(pts);return mat})();
+
+/* ================= exterior ================= */
+{const g=new THREE.PlaneGeometry(900,900);g.rotateX(-Math.PI/2);const m=mesh(g,M.grass,0,0,0);m.castShadow=false}
+{const g=new THREE.PlaneGeometry(34,2.6);g.rotateX(-Math.PI/2);mesh(g,M.gravel,-28.2,.008,0).castShadow=false}
+/* fence */
+{const X0=-26,X1=24,Z0=-15,Z1=15;const posts=[];for(let x=X0;x<=X1;x+=2.5){posts.push([x,Z0],[x,Z1])}for(let z=Z0+2.5;z<Z1;z+=2.5){if(Math.abs(z)>1.7)posts.push([X0,z]);posts.push([X1,z])}
+  posts.forEach(([x,z])=>boxI(x,.65,z,.1,1.3,.1,M.wood));
+  for(const y of[.4,.8,1.2]){bar([X0,y,Z0],[X1,y,Z0],.008,M.steel);bar([X0,y,Z1],[X1,y,Z1],.008,M.steel);bar([X1,y,Z0],[X1,y,Z1],.008,M.steel);bar([X0,y,Z0],[X0,y,-1.7],.008,M.steel);bar([X0,y,1.7],[X0,y,Z1],.008,M.steel)}
+  boxI(X0,.8,-1.7,.14,1.6,.14,M.wood);boxI(X0,.8,1.7,.14,1.6,.14,M.wood)}
+/* shed */
+{const sx=-17,sz=9.5;mesh(new THREE.BoxGeometry(5,3,4),M.plaster,sx,1.5,sz);
+ const rg=new THREE.PlaneGeometry(5.6,2.5);for(const s of[-1,1]){const m=mesh(rg,M.corr,sx,3.58,sz+s*1.05);m.rotation.x=-Math.PI/2+s*.5}
+ const tri=new THREE.Shape();tri.moveTo(-2,3);tri.lineTo(2,3);tri.lineTo(0,4.1);tri.lineTo(-2,3);const tg=new THREE.ShapeGeometry(tri);tg.rotateY(Math.PI/2);for(const x of[sx-2.5,sx+2.5])mesh(tg,M.plaster,x,0,sz);
+ boxI(sx-.8,1.05,sz-2.01,1.1,2.1,.06,std({color:0x6a4a2c,roughness:.8}));boxI(sx+1.3,1.7,sz-2.01,1,.8,.05,std({color:0x29343a,roughness:.2,metalness:.5}));
+ boxI(sx-.8,2.4,sz-2.08,.24,.12,.12,M.lamp);}
+const shedLamp=new THREE.PointLight(0xffc06a,0,14,1.8);shedLamp.position.set(-17.8,2.3,7.2);scene.add(shedLamp);
+/* water tower */
+{const tx=-12.5,tz=8;for(const dx of[-.6,.6])for(const dz of[-.6,.6])bar([tx+dx,0,tz+dz],[tx+dx*.8,4,tz+dz*.8],.07,M.steel);
+ for(const y of[1.3,2.6])for(const [a,b] of[[[-.6,-.6],[.6,-.6]],[[.6,-.6],[.6,.6]],[[.6,.6],[-.6,.6]],[[-.6,.6],[-.6,-.6]]]){const k=1-y/20;bar([tx+a[0]*k,y,tz+a[1]*k],[tx+b[0]*k,y,tz+b[1]*k],.04,M.steel)}
+ boxI(tx,4.03,tz,1.2,.06,1.2,M.steel);mesh(new THREE.CylinderGeometry(.62,.62,1.3,28),M.orange,tx,4.71,tz);mesh(new THREE.CylinderGeometry(.25,.25,.08,20),M.orange,tx,5.4,tz);
+ for(const y of[4.3,4.7,5.1])addI(new THREE.TorusGeometry(.62,.02,6,28),M.orange,TRS(tx,y,tz,1,1,1,0,Math.PI/2));
+ pipe([tx+.5,4.1,tz-.5],[tx+.5,.3,tz-.5],.03,M.pvcG);pipe([tx+.5,.3,tz-.5],[-10.3,.3,4.6],.03,M.pvcG)}
+/* lamp post by door */
+pipe([-11.4,0,2.2],[-11.4,3.2,2.2],.05,M.dark);bar([-11.4,3.2,2.2],[-10.9,3.2,2.2],.04,M.dark);boxI(-10.9,3.12,2.2,.22,.1,.22,M.lamp);
+const doorLamp=new THREE.PointLight(0xffc06a,0,16,1.8);doorLamp.position.set(-10.9,2.95,2.2);scene.add(doorLamp);
+/* trees */
+const foliG=new THREE.IcosahedronGeometry(1,1);
+function tree(x,z,h,r){bar([x,0,z],[x+rnd(-.3,.3),h*.6,z+rnd(-.3,.3)],.28*r,M.bark);const n=7+Math.floor(R()*5);
+  for(let i=0;i<n;i++){const a=R()*6.3,d=rnd(0,r*.9),s=rnd(.55,.9)*r;addI(foliG,M.foliage,TRS(x+Math.cos(a)*d,h*.62+rnd(0,h*.38),z+Math.sin(a)*d,s,s*.8,s,R()*6),new THREE.Color().setHSL(rnd(.22,.29),rnd(.4,.55),rnd(.22,.32)))}}
+[[-32,-20,8,2.6],[-36,6,9,3],[-30,22,7,2.4],[-8,-24,8.5,2.8],[6,-23,7,2.3],[18,24,9,3],[-2,25,7.5,2.6],[30,-22,10,3.2],[34,18,8,2.6],[-44,-6,9,3],[12,-30,9,2.8],[-22,-28,7,2.4]].forEach(t=>tree(...t));
+/* banana clumps */
+const banLeaf=leafGeo({len:1.5,wid:.42,sl:9,sw:4,cup:-.1,droop:.55,ruffle:.2,pet:.25,petW:.04,c1:'#9cc65a',c2:'#4f8a2c'});
+for(const [x,z] of[[-21,13.5],[-23.5,11],[-13,13.6],[20,-13],[22.5,-10.5]]){for(let p=0;p<3;p++){const px=x+rnd(-.6,.6),pz=z+rnd(-.6,.6),h=rnd(2.2,3.4);
+  bar([px,0,pz],[px,h,pz],.2,std({color:0x7b8f4a,roughness:.8}));for(let k=0;k<7;k++)addI(banLeaf,M.leaf,TRS(px,h,pz,1,1,1,k*.9+rnd(-.2,.2),-rnd(.3,.9)),new THREE.Color(1,1,1))}}
+/* field: raised beds with silver mulch and chili plants */
+{const g=new THREE.PlaneGeometry(60,70);g.rotateX(-Math.PI/2);mesh(g,M.soil,58,.006,0).castShadow=false;
+ const bush=new THREE.IcosahedronGeometry(.25,0);
+ for(let i=0;i<30;i++){const z=-33+i*2.25;addI(G.box,M.mulch,TRS(58,.12,z,56,.24,1.05));
+   for(const dz of[-.28,.28])for(let x=31;x<=85;x+=.65){const s=rnd(.8,1.25);addI(bush,M.bush,TRS(x+rnd(-.1,.1),.33+s*.12,z+dz,s,s*1.1,s,R()*6),new THREE.Color().setHSL(rnd(.24,.3),.5,rnd(.25,.4)))}}}
+/* grass tufts */
+{const parts=[];for(let i=0;i<3;i++){const g=new THREE.PlaneGeometry(.06,.32,1,2);g.translate(0,.16,0);const p=g.attributes.position;for(let k=0;k<p.count;k++)if(p.getY(k)>.3)p.setX(k,0);g.rotateZ(rnd(-.3,.3));g.rotateY(i*1.05);parts.push(g)}
+ const tuft=mergeGeometries(parts);tuft.computeVertexNormals();const tm=std({color:0xffffff,side:THREE.DoubleSide,roughness:1});let c=0;
+ for(let i=0;i<9000&&c<6500;i++){const x=rnd(-50,28),z=rnd(-40,40);if(x>-12&&x<12&&Math.abs(z)<6)continue;if(x<-10&&Math.abs(z)<1.6)continue;if(x>-20&&x<-14&&z>7&&z<12)continue;
+   c++;const s=rnd(.6,1.6);addI(tuft,tm,TRS(x,0,z,s,s,s,R()*6.3),new THREE.Color().setHSL(rnd(.2,.27),rnd(.4,.6),rnd(.2,.33)))}}
+/* distant hills */
+{const hg=new THREE.IcosahedronGeometry(1,2);for(let i=0;i<22;i++){const a=i/22*Math.PI*2+rnd(-.1,.1),d=rnd(260,380);addI(hg,M.hills,TRS(Math.cos(a)*d,-8,Math.sin(a)*d,rnd(50,90),rnd(18,45),rnd(50,90),R()*6),new THREE.Color().setHSL(rnd(.23,.3),.35,rnd(.22,.3)))}}
+flush();
+
+/* ================= sky, lights, environment ================= */
+const sky=new Sky();sky.scale.setScalar(10000);scene.add(sky);
+const su=sky.material.uniforms;su.turbidity.value=5;su.rayleigh.value=1.2;su.mieCoefficient.value=.004;su.mieDirectionalG.value=.85;
+const stars=(()=>{const n=2600,p=new Float32Array(n*3);for(let i=0;i<n;i++){const v=V(rnd(-1,1),rnd(.03,1),rnd(-1,1)).normalize().multiplyScalar(2400);p.set([v.x,v.y,v.z],i*3)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));const m=new THREE.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false});const s=new THREE.Points(g,m);scene.add(s);return m})();
+const moonMat=new THREE.MeshBasicMaterial({color:0xf4f1e4,fog:false,transparent:true,opacity:0});
+{const m=new THREE.Mesh(new THREE.SphereGeometry(34,24,16),moonMat);m.position.copy(V(.45,.55,.7).normalize().multiplyScalar(2300));scene.add(m)}
+const sun=new THREE.DirectionalLight(0xfff3e0,3);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);
+Object.assign(sun.shadow.camera,{left:-24,right:24,top:24,bottom:-24,near:1,far:160});sun.shadow.bias=-.0003;sun.shadow.normalBias=.025;scene.add(sun);scene.add(sun.target);
+const hemi=new THREE.HemisphereLight(0xcfe4ff,0x58693a,.5);scene.add(hemi);
+const moon=new THREE.DirectionalLight(0x9db4ff,0);moon.position.copy(V(.45,.55,.7).multiplyScalar(80));scene.add(moon);
+const pm=new THREE.PMREMGenerator(renderer);
+function envFor(elev){const es=new THREE.Scene();const s=new Sky();s.scale.setScalar(1000);Object.keys(su).forEach(k=>s.material.uniforms[k].value=su[k].value?.clone?su[k].value.clone():su[k].value);
+  s.material.uniforms.sunPosition.value.setFromSphericalCoords(1,Math.PI/2-elev*D2R,140*D2R);es.add(s);
+  const gnd=new THREE.Mesh(new THREE.CircleGeometry(400,32),new THREE.MeshBasicMaterial({color:elev>0?0x4e6332:0x05070a}));gnd.rotation.x=-Math.PI/2;gnd.position.y=-2;es.add(gnd);
+  return pm.fromScene(es,0,.1,2000).texture}
+const envDay=envFor(50),envNight=envFor(-14);
+scene.environment=envDay;
+const envMats=[];scene.traverse(o=>{if(o.material&&o.material.envMapIntensity!==undefined&&!envMats.includes(o.material)){o.material.userData.env=o.material.envMapIntensity;envMats.push(o.material)}});
+
+/* post */
+const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,cam));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.15,.6,.95);composer.addPass(bloom);composer.addPass(new OutputPass());
+
+const dayFog=new THREE.Color(0xb9d3e6),nightFog=new THREE.Color(0x0b1220);
+function applyTime(t){
+  const elev=lerp(50,-14,t)*D2R;const dir=new THREE.Vector3().setFromSphericalCoords(1,Math.PI/2-elev,140*D2R);
+  su.sunPosition.value.copy(dir);sun.position.copy(dir).multiplyScalar(80);
+  const day=Math.max(0,Math.sin(elev))/Math.sin(50*D2R);sun.intensity=3.2*Math.pow(day,.8);sun.color.setRGB(1,lerp(.78,.95,day),lerp(.6,.88,day));
+  hemi.intensity=lerp(.05,.5,Math.min(1,day*1.2));hemi.color.setRGB(lerp(.35,.81,day),lerp(.42,.89,day),lerp(.7,1,day));
+  moon.intensity=.5*THREE.MathUtils.smoothstep(t,.5,1);
+  scene.fog.color.copy(dayFog).lerp(nightFog,THREE.MathUtils.smoothstep(t,.2,.85));
+  stars.opacity=THREE.MathUtils.smoothstep(t,.55,1);moonMat.opacity=stars.opacity;
+  const night=THREE.MathUtils.smoothstep(t,.4,.9);
+  M.led.emissiveIntensity=night*2.2;growLights.forEach(l=>l.intensity=night*12);
+  M.lamp.emissiveIntensity=night*4;doorLamp.intensity=night*30;shedLamp.intensity=night*24;
+  bloom.strength=lerp(.12,.5,night);bloom.threshold=lerp(.95,.62,night);bloom.radius=lerp(.5,.6,night);
+  renderer.toneMappingExposure=lerp(.6,.95,night);
+  scene.environment=t<.5?envDay:envNight;envMats.forEach(m=>m.envMapIntensity=m.userData.env*(t<.5?lerp(1,.6,t*2):lerp(.9,1.4,(t-.5)*2)));
+}
+
+/* ================= state, UI, animation ================= */
+const S={night:false,vent:false,fan:true,pump:true,mist:false,view:'out'};
+const cur={t:0,vent:0,fan:1,mist:0,pump:1};
+const views={out:[[-27,9.5,-21],[0,2.4,0]],in:[[-9.4,1.65,-.15],[4,1.5,0]],top:[[16,24,15],[0,2,0]]};
+let tween=null;
+function goView(v,instant){S.view=v;const [p,t]=views[v];ctl.autoRotate=false;
+  if(instant){cam.position.set(...p);ctl.target.set(...t);return}
+  tween={p0:cam.position.clone(),t0:ctl.target.clone(),p1:V(...p),t1:V(...t),k:0}}
+const btn=id=>document.getElementById(id);
+function syncUI(){btn('bNight').setAttribute('aria-pressed',S.night);btn('bNight').textContent=S.night?'Siang':'Malam';
+  btn('bVent').setAttribute('aria-pressed',S.vent);btn('bFan').setAttribute('aria-pressed',S.fan);btn('bPump').setAttribute('aria-pressed',S.pump);btn('bMist').setAttribute('aria-pressed',S.mist);
+  for(const [id,v] of[['vOut','out'],['vIn','in'],['vTop','top']])btn(id).setAttribute('aria-pressed',S.view===v)}
+const hot=window.claude?.hot;
+const save=()=>hot?.snapshot?.(()=>({...S}));
+for(const [id,k] of[['bNight','night'],['bVent','vent'],['bFan','fan'],['bPump','pump'],['bMist','mist']])btn(id).addEventListener('click',()=>{S[k]=!S[k];syncUI();save()});
+for(const [id,v] of[['vOut','out'],['vIn','in'],['vTop','top']])btn(id).addEventListener('click',()=>{goView(v);syncUI();save()});
+btn('tog').addEventListener('click',()=>{const o=btn('info').classList.toggle('open');btn('tog').setAttribute('aria-expanded',o);btn('tog').textContent=o?'Tutup spesifikasi':'Lihat spesifikasi'});
+function start(d){Object.assign(S,d&&typeof d==='object'?d:{});cur.t=S.night?1:0;cur.vent=S.vent?1:0;cur.fan=S.fan?1:0;cur.mist=S.mist?1:0;cur.pump=S.pump?1:0;if(S.view!=='out')goView(S.view,true);syncUI();applyTime(cur.t);save()}
+hot?.ready?hot.ready(start):start(hot?.data??{});
+
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);mist.uniforms.uScale.value=innerHeight});
+const clock=new THREE.Clock();let elapsed=0;
+const ease=x=>x<.5?2*x*x:1-(-2*x+2)**2/2;
+const tmpE=new THREE.Vector3();
+document.getElementById('load').remove();
+renderer.setAnimationLoop(()=>{const raw=clock.getDelta(),dt=Math.min(raw,.05);elapsed+=dt;
+  const st=Math.min(raw,.25),ap=(k,target,rate)=>{const d=target-cur[k];cur[k]+=Math.sign(d)*Math.min(Math.abs(d),rate*st)};
+  const pt=cur.t;ap('t',S.night?1:0,.45);if(pt!==cur.t)applyTime(ease(cur.t));
+  ap('vent',S.vent?1:0,.35);ap('fan',S.fan?1:0,.6);ap('mist',S.mist?1:0,1.2);ap('pump',S.pump?1:0,1.5);
+  const ang=ease(cur.vent)*MAXV;
+  for(const v of vents){v.pv.rotation.x=-v.s*ang;v.pv.updateMatrixWorld();tmpE.copy(v.edge).applyMatrix4(v.pv.matrixWorld);mBar(v.base.toArray(),tmpE.toArray(),.025).decompose(v.rack.position,v.rack.quaternion,v.rack.scale)}
+  for(const s of spinners)s.g.rotation.x+=s.speed*cur.fan*dt;
+  mist.uniforms.uT.value=elapsed;mist.uniforms.uOn.value=cur.mist;
+  waterT.offset.y-=dt*.6*cur.pump;flowGroup.visible=cur.pump>.02;M.stream.opacity=.55*cur.pump;
+  if(tween){tween.k=Math.min(1,tween.k+raw/1.4);const e=ease(tween.k);cam.position.lerpVectors(tween.p0,tween.p1,e);ctl.target.lerpVectors(tween.t0,tween.t1,e);if(tween.k>=1)tween=null}
+  ctl.update();composer.render()});
+}
+</script>
+</body>
+</html>
