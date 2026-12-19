@@ -1,0 +1,39 @@
+# Ferrari-style supercar: red body, glass canopy, wheels, wing and lights.
+# Units are metres, Z up, the car points along +x (about 4.5 m long).
+smooth(35)
+
+# Body: a long flat ellipsoid, with four wheel arches cut out of the sides.
+body = sphere(1, segs=96, rings=48) | scale(2.25, 0.95, 0.36) | move(0, 0, 0.56)
+  | cut(cyl(0.43, 0.6, segs=48, axis=y), at=[(1.4, 0.8, 0.37), (1.4, -0.8, 0.37), (-1.35, 0.8, 0.37), (-1.35, -0.8, 0.37)])
+  | mat("plastic", color=(0.62, 0.01, 0.01), metallic=0.35, roughness=0.18, clearcoat=1, round=0.01)
+
+# Glass canopy sits on the body behind the front axle.
+canopy = sphere(1, segs=64, rings=32) | scale(0.95, 0.66, 0.34) | move(-0.3, 0, 0.9)
+  | mat("glass", color=(0.03, 0.04, 0.05), roughness=0.02)
+
+# Wheels: black tyre, silver rim, on all four corners.
+_wheels = [(1.4, 0.7, 0.36), (1.4, -0.7, 0.36), (-1.35, 0.7, 0.36), (-1.35, -0.7, 0.36)]
+tyres = cyl(0.36, 0.28, segs=48, axis=y, at=_wheels) | mat("rubber", color=(0.03, 0.03, 0.03), roughness=0.8)
+rims = cyl(0.24, 0.30, segs=32, axis=y, at=_wheels) | mat("aluminum", roughness=0.2)
+
+# Rear wing: blade on two posts.
+wing = box(0.32, 1.5, 0.04) | move(-2.0, 0, 1.0) | mat("plastic", color=(0.05, 0.05, 0.05), roughness=0.3)
+posts = box(0.1, 0.05, 0.42, at=[(-1.95, 0.5, 0.82), (-1.95, -0.5, 0.82)]) | mat("plastic", color=(0.05, 0.05, 0.05), roughness=0.3)
+
+# Front splitter and side skirt trim.
+splitter = box(0.5, 1.5, 0.04) | move(2.15, 0, 0.2) | mat("plastic", color=(0.04, 0.04, 0.04), roughness=0.4)
+
+# Lights.
+headlights = sphere(0.1, at=[(2.0, 0.55, 0.62), (2.0, -0.55, 0.62)])
+  | scale(1.6, 1, 0.6) | mat(color=(1, 0.95, 0.85), emissive=(1, 0.95, 0.85), emission=8)
+taillights = box(0.06, 0.4, 0.06, at=[(-2.22, 0.5, 0.65), (-2.22, -0.5, 0.65)])
+  | mat(color=(1, 0.02, 0.02), emissive=(1, 0.02, 0.02), emission=6)
+
+# Studio.
+light("area", at=(-3, -5, 5), look=(0, 0, 0.5), size=3, power=900)
+light("area", at=(5, -3, 2.5), look=(0, 0, 0.5), size=3, power=300, color=(0.85, 0.9, 1))
+light("area", at=(0, 5, 3), look=(0, 0, 0.5), size=2, power=300)
+ground(color=(0.35, 0.35, 0.37), roughness=0.35)
+world(color=(0.12, 0.12, 0.14))
+camera((5.2, -5.2, 2.0), (0, 0, 0.55), fov=32)
+render(size=(1280, 720), spp=128, tonemap="agx")
