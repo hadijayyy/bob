@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Ferrari 3D Preview</title>
+<meta name="claude:search" content="Interactive 3D preview of a red Ferrari-style supercar with a glass canopy, wheels, rear wing and lights. Drag to rotate and scroll to zoom. A three.js approximation of the Bob script examples/ferrari.pipe.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#15151a;overflow:hidden;font-family:system-ui,sans-serif}
+canvas{display:block}
+#note{position:fixed;left:12px;bottom:10px;color:#9a9aa5;font-size:12px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="note">Seret untuk memutar, scroll untuk zoom. Preview three.js dari examples/ferrari.pipe</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x1a1a20);
+const cam=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,0.1,100);
+const r=new THREE.WebGLRenderer({antialias:true});
+r.setPixelRatio(devicePixelRatio);r.setSize(innerWidth,innerHeight);
+r.shadowMap.enabled=true;r.toneMapping=THREE.ACESFilmicToneMapping;
+document.body.appendChild(r.domElement);
+
+// Same coordinates as the .pipe script: Z up, car along +x. Convert to three's Y-up.
+const car=new THREE.Group();car.rotation.x=-Math.PI/2;scene.add(car);
+const M=(o)=>new THREE.MeshPhysicalMaterial(o);
+const red=M({color:0x9e0505,metalness:0.35,roughness:0.18,clearcoat:1,clearcoatRoughness:0.05});
+const dark=M({color:0x0d0d0d,roughness:0.4});
+const add=(g,m,x,y,z,s=[1,1,1])=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(...s);o.castShadow=o.receiveShadow=true;car.add(o);return o};
+const sph=new THREE.SphereGeometry(1,96,48);
+
+add(sph,red,0,0,0.56,[2.25,0.95,0.36]);                                   // body
+add(sph,M({color:0x07090b,roughness:0.02,metalness:0.1,transmission:0,clearcoat:1}),-0.3,0,0.86,[0.8,0.56,0.27]); // canopy
+
+const cylY=(rad,h,m,x,y,z)=>{const o=add(new THREE.CylinderGeometry(rad,rad,h,48),m,x,y,z);o.rotation.x=Math.PI/2*0; return o};
+for(const [x,y] of [[1.4,.7],[1.4,-.7],[-1.35,.7],[-1.35,-.7]]){
+  const t=cylY(0.36,0.28,M({color:0x050505,roughness:0.85}),x,y,0.36);
+  const rim=cylY(0.24,0.36,M({color:0xd5d8de,metalness:0.1,roughness:0.3}),x,y,0.36);
+  for(const o of [t,rim]){o.rotation.set(0,0,0);} // CylinderGeometry axis is local Y = car y
+}
+add(new THREE.BoxGeometry(.32,1.5,.04),dark,-2.0,0,1.0);                 // wing
+add(new THREE.BoxGeometry(.1,.05,.42),dark,-1.95,.5,.82);
+add(new THREE.BoxGeometry(.1,.05,.42),dark,-1.95,-.5,.82);
+add(new THREE.BoxGeometry(.5,1.5,.04),dark,2.15,0,0.2);                   // splitter
+const hl=M({color:0xfff2d8,emissive:0xfff2d8,emissiveIntensity:3});
+for(const y of [.55,-.55]) add(new THREE.SphereGeometry(.1,24,12),hl,2.0,y,.62,[1.6,1,.6]);
+const tl=M({color:0xff0505,emissive:0xff0505,emissiveIntensity:3});
+for(const y of [.5,-.5]) add(new THREE.BoxGeometry(.06,.4,.06),tl,-2.22,y,.65);
+
+const floor=new THREE.Mesh(new THREE.CircleGeometry(12,64),new THREE.MeshStandardMaterial({color:0x58585e,roughness:0.35,metalness:0.2}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+
+scene.add(new THREE.HemisphereLight(0xbfc8ff,0x202025,0.8));
+const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-3,5,-5);key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-5,right:5,top:5,bottom:-5});scene.add(key);
+const fill=new THREE.DirectionalLight(0xd8e4ff,1.2);fill.position.set(5,2.5,3);scene.add(fill);
+const rim=new THREE.DirectionalLight(0xffffff,1.5);rim.position.set(0,3,5);scene.add(rim);
+
+cam.position.set(5.2,2.0,5.2);
+const ctl=new OrbitControls(cam,r.domElement);ctl.target.set(0,0.55,0);ctl.enableDamping=true;
+ctl.autoRotate=true;ctl.autoRotateSpeed=1.2;ctl.maxPolarAngle=Math.PI/2-0.02;
+r.domElement.addEventListener('pointerdown',()=>ctl.autoRotate=false);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});
+(function loop(){ctl.update();r.render(scene,cam);requestAnimationFrame(loop)})();
+</script>
+</body>
+</html>
