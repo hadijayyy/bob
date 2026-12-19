@@ -3,70 +3,261 @@
 <head>
 <meta charset="utf-8">
 <title>Ferrari 3D Preview</title>
-<meta name="claude:search" content="Interactive 3D preview of a red Ferrari-style supercar with a glass canopy, wheels, rear wing and lights. Drag to rotate and scroll to zoom. A three.js approximation of the Bob script examples/ferrari.pipe.">
+<meta name="claude:search" content="Interactive 3D model of a modern mid-engine Ferrari-style supercar (proportions of a 296 GTB) with lofted body, glass cabin, flying buttresses, detailed wheels, quad round taillights and selectable paint colours. Drag to rotate, scroll to zoom. Built with three.js.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-html,body{margin:0;height:100%;background:#15151a;overflow:hidden;font-family:system-ui,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;
+  background:radial-gradient(ellipse at 50% 60%,#4a4b52 0%,#25262b 55%,#121215 100%)}
 canvas{display:block}
-#note{position:fixed;left:12px;bottom:10px;color:#9a9aa5;font-size:12px}
+#ui{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;
+  background:rgba(20,20,24,.6);padding:8px 14px;border-radius:999px;backdrop-filter:blur(6px)}
+#ui button{width:26px;height:26px;border-radius:50%;border:2px solid #555;cursor:pointer;padding:0}
+#ui button.on{border-color:#fff}
+#ui span{color:#aaa;font-size:12px;margin-right:4px}
+#note{position:fixed;left:14px;top:12px;color:#c9c9d1;font-size:13px;line-height:1.4}
+#note small{color:#888}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
-<div id="note">Seret untuk memutar, scroll untuk zoom. Preview three.js dari examples/ferrari.pipe</div>
+<div id="note"><b>Ferrari 3D</b> <small>proporsi mirip 296 GTB: 4,57 m x 1,96 m x 1,19 m, wheelbase 2,6 m<br>Seret untuk memutar, scroll untuk zoom</small></div>
+<div id="ui"><span>Warna</span></div>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 
+/* ---------- renderer / scene ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x1a1a20);
-const cam=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,0.1,100);
-const r=new THREE.WebGLRenderer({antialias:true});
-r.setPixelRatio(devicePixelRatio);r.setSize(innerWidth,innerHeight);
-r.shadowMap.enabled=true;r.toneMapping=THREE.ACESFilmicToneMapping;
-document.body.appendChild(r.domElement);
+const pm=new THREE.PMREMGenerator(renderer);
+scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;
+const cam=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,0.1,100);
+cam.position.set(5.6,1.7,4.4);
+const ctl=new OrbitControls(cam,renderer.domElement);
+ctl.target.set(0,0.5,0);ctl.enableDamping=true;ctl.autoRotate=true;ctl.autoRotateSpeed=1.0;
+ctl.maxPolarAngle=Math.PI/2-0.015;ctl.minDistance=3;ctl.maxDistance=14;
+renderer.domElement.addEventListener('pointerdown',()=>ctl.autoRotate=false);
 
-// Same coordinates as the .pipe script: Z up, car along +x. Convert to three's Y-up.
-const car=new THREE.Group();car.rotation.x=-Math.PI/2;scene.add(car);
-const M=(o)=>new THREE.MeshPhysicalMaterial(o);
-const red=M({color:0x9e0505,metalness:0.35,roughness:0.18,clearcoat:1,clearcoatRoughness:0.05});
-const dark=M({color:0x0d0d0d,roughness:0.4});
-const add=(g,m,x,y,z,s=[1,1,1])=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(...s);o.castShadow=o.receiveShadow=true;car.add(o);return o};
-const sph=new THREE.SphereGeometry(1,96,48);
-
-add(sph,red,0,0,0.56,[2.25,0.95,0.36]);                                   // body
-add(sph,M({color:0x07090b,roughness:0.02,metalness:0.1,transmission:0,clearcoat:1}),-0.3,0,0.86,[0.8,0.56,0.27]); // canopy
-
-const cylY=(rad,h,m,x,y,z)=>{const o=add(new THREE.CylinderGeometry(rad,rad,h,48),m,x,y,z);o.rotation.x=Math.PI/2*0; return o};
-for(const [x,y] of [[1.4,.7],[1.4,-.7],[-1.35,.7],[-1.35,-.7]]){
-  const t=cylY(0.36,0.28,M({color:0x050505,roughness:0.85}),x,y,0.36);
-  const rim=cylY(0.24,0.36,M({color:0xd5d8de,metalness:0.1,roughness:0.3}),x,y,0.36);
-  for(const o of [t,rim]){o.rotation.set(0,0,0);} // CylinderGeometry axis is local Y = car y
-}
-add(new THREE.BoxGeometry(.32,1.5,.04),dark,-2.0,0,1.0);                 // wing
-add(new THREE.BoxGeometry(.1,.05,.42),dark,-1.95,.5,.82);
-add(new THREE.BoxGeometry(.1,.05,.42),dark,-1.95,-.5,.82);
-add(new THREE.BoxGeometry(.5,1.5,.04),dark,2.15,0,0.2);                   // splitter
-const hl=M({color:0xfff2d8,emissive:0xfff2d8,emissiveIntensity:3});
-for(const y of [.55,-.55]) add(new THREE.SphereGeometry(.1,24,12),hl,2.0,y,.62,[1.6,1,.6]);
-const tl=M({color:0xff0505,emissive:0xff0505,emissiveIntensity:3});
-for(const y of [.5,-.5]) add(new THREE.BoxGeometry(.06,.4,.06),tl,-2.22,y,.65);
-
-const floor=new THREE.Mesh(new THREE.CircleGeometry(12,64),new THREE.MeshStandardMaterial({color:0x58585e,roughness:0.35,metalness:0.2}));
+const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-4,6,-3);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4,near:1,far:20});
+sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.02;scene.add(sun);
+const fillL=new THREE.DirectionalLight(0xcfe0ff,0.8);fillL.position.set(5,3,4);scene.add(fillL);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(14,64),new THREE.ShadowMaterial({opacity:0.55}));
 floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
 
-scene.add(new THREE.HemisphereLight(0xbfc8ff,0x202025,0.8));
-const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-3,5,-5);key.castShadow=true;
-key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-5,right:5,top:5,bottom:-5});scene.add(key);
-const fill=new THREE.DirectionalLight(0xd8e4ff,1.2);fill.position.set(5,2.5,3);scene.add(fill);
-const rim=new THREE.DirectionalLight(0xffffff,1.5);rim.position.set(0,3,5);scene.add(rim);
+/* Car is modelled Z-up, nose toward +x, like the Bob script; rotate into three's Y-up. */
+const car=new THREE.Group();car.rotation.x=-Math.PI/2;scene.add(car);
 
-cam.position.set(5.2,2.0,5.2);
-const ctl=new OrbitControls(cam,r.domElement);ctl.target.set(0,0.55,0);ctl.enableDamping=true;
-ctl.autoRotate=true;ctl.autoRotateSpeed=1.2;ctl.maxPolarAngle=Math.PI/2-0.02;
-r.domElement.addEventListener('pointerdown',()=>ctl.autoRotate=false);
-addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});
-(function loop(){ctl.update();r.render(scene,cam);requestAnimationFrame(loop)})();
+/* ---------- helpers ---------- */
+const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const sp=(v,e)=>Math.sign(v)*Math.pow(Math.abs(v),e);
+function interp(rows,k){            // cubic Hermite through rows [x, v1, v2...]
+  const n=rows.length;
+  return x=>{
+    if(x<=rows[0][0])return rows[0][k];if(x>=rows[n-1][0])return rows[n-1][k];
+    let i=0;while(x>rows[i+1][0])i++;
+    const p0=rows[Math.max(i-1,0)],p1=rows[i],p2=rows[i+1],p3=rows[Math.min(i+2,n-1)];
+    const h=p2[0]-p1[0],t=(x-p1[0])/h,t2=t*t,t3=t2*t;
+    const m1=(p2[k]-p0[k])/(p2[0]-p0[0]),m2=(p3[k]-p1[k])/(p3[0]-p1[0]);
+    return (2*t3-3*t2+1)*p1[k]+(t3-2*t2+t)*h*m1+(-2*t3+3*t2)*p2[k]+(t3-t2)*h*m2;
+  };
+}
+
+/* ---------- body definition (metres) ---------- */
+// rows: [x, top z, bottom z, half width]   (rear -> nose)
+const BODY=[
+ [-2.28,.84,.33,.70],[-2.20,.90,.30,.80],[-2.00,.955,.26,.90],[-1.60,.99,.20,.96],
+ [-1.00,.945,.17,.98],[-0.40,.87,.16,.985],[0.00,.82,.16,.985],[0.50,.78,.16,.985],
+ [1.00,.745,.16,.98],[1.35,.70,.16,.97],[1.70,.645,.17,.92],[2.00,.58,.18,.80],
+ [2.20,.50,.20,.55],[2.28,.44,.26,.34]];
+const bTop=interp(BODY,1),bBot=interp(BODY,2),bHw=interp(BODY,3);
+const bodySect=x=>({top:bTop(x),bot:bBot(x),hw:bHw(x),nU:2.4,nL:3.2,k:0.4});
+// rows: [x, roof z, half width]
+const CAB=[[-1.5,.93,.40],[-1.1,1.00,.55],[-0.6,1.12,.62],[-0.1,1.187,.65],[0.35,1.15,.67],[0.75,.98,.78],[1.07,.77,.86]];
+const cTop=interp(CAB,1),cHw=interp(CAB,2);
+const cabSect=x=>({top:cTop(x),bot:.62,hw:cHw(x),nU:2.7,nL:2.7,k:.3});
+function surfZ(x,y){const s=bodySect(x),zc=s.bot+(s.top-s.bot)*s.k;const t=Math.min(Math.abs(y)/s.hw,.999);
+  return zc+(s.top-zc)*Math.pow(1-Math.pow(t,s.nU),1/s.nU)}
+function pitchAt(x,y){return Math.atan2(surfZ(x+.03,y)-surfZ(x-.03,y),.06)}
+
+/* ---------- lofting ---------- */
+function loft({x0,x1,nx,sect,nth,th0=0,th1=Math.PI*2,closed=true,caps=false,grow=1}){
+  const pos=[],idx=[],cols=closed?nth:nth+1;
+  for(let i=0;i<=nx;i++){
+    const x=x0+(x1-x0)*i/nx,s=sect(x),zc=s.bot+(s.top-s.bot)*s.k;
+    for(let j=0;j<cols;j++){
+      const th=th0+(th1-th0)*j/nth,c=Math.cos(th),sn=Math.sin(th);
+      let y=s.hw*sp(c,2/s.nU)*(sn>=0?1:1);
+      let z=sn>=0?(s.top-zc)*sp(sn,2/s.nU):(zc-s.bot)*sp(sn,2/s.nL);
+      y=(sn>=0?s.hw*sp(c,2/s.nU):s.hw*sp(c,2/s.nL));
+      pos.push(x,y*grow,zc+z*grow);
+    }
+  }
+  const lim=cols-(closed?0:1);
+  for(let i=0;i<nx;i++)for(let j=0;j<lim;j++){
+    const j2=closed?(j+1)%cols:j+1,a=i*cols+j,b=(i+1)*cols+j,c=i*cols+j2,d=(i+1)*cols+j2;
+    idx.push(a,c,b,b,c,d);
+  }
+  if(closed&&caps){
+    for(const [i,front] of [[0,false],[nx,true]]){
+      const base=pos.length/3;let cx=0,cy=0,cz=0;
+      for(let j=0;j<cols;j++){const o=(i*cols+j)*3;pos.push(pos[o],pos[o+1],pos[o+2]);cx+=pos[o];cy+=pos[o+1];cz+=pos[o+2]}
+      pos.push(cx/cols,cy/cols,cz/cols);const ctr=base+cols;
+      for(let j=0;j<cols;j++){const j2=(j+1)%cols;
+        if(front)idx.push(ctr,base+j,base+j2);else idx.push(ctr,base+j2,base+j);}
+    }
+  }
+  return {pos,idx};
+}
+
+/* ---------- materials ---------- */
+const PAINT={name:'Rosso Corsa',hex:0xb30000};
+const paintMat=new THREE.MeshPhysicalMaterial({color:PAINT.hex,metalness:0.55,roughness:0.32,clearcoat:1,clearcoatRoughness:0.04,vertexColors:true});
+const paintPlain=new THREE.MeshPhysicalMaterial({color:PAINT.hex,metalness:0.55,roughness:0.32,clearcoat:1,clearcoatRoughness:0.04});
+const glassMat=new THREE.MeshPhysicalMaterial({color:0x03060a,metalness:0.9,roughness:0.05,clearcoat:1});
+const black=new THREE.MeshPhysicalMaterial({color:0x08080a,roughness:0.35,metalness:0.2,clearcoat:.6});
+const carbon=new THREE.MeshStandardMaterial({color:0x151518,roughness:0.5,metalness:0.4});
+const chrome=new THREE.MeshStandardMaterial({color:0xdadde3,metalness:1,roughness:0.12});
+const rubber=new THREE.MeshStandardMaterial({color:0x0c0c0d,roughness:0.85});
+const rimMat=new THREE.MeshStandardMaterial({color:0xa9aeb8,metalness:1,roughness:0.3});
+const caliperMat=new THREE.MeshStandardMaterial({color:0xf2c200,metalness:.2,roughness:.4,side:THREE.DoubleSide});
+const discMat=new THREE.MeshStandardMaterial({color:0x6b6e75,metalness:1,roughness:0.45});
+const ledMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xe8f0ff,emissiveIntensity:4});
+const tailMat=new THREE.MeshStandardMaterial({color:0xaa0000,emissive:0xd00000,emissiveIntensity:1.6});
+
+function mesh(g,m,p=[0,0,0],r=[0,0,0],s=[1,1,1],parent=car){
+  const o=new THREE.Mesh(g,m);o.position.set(...p);o.rotation.set(...r);o.scale.set(...s);
+  o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+
+let roofMat;
+/* ---------- body shell ---------- */
+const WHEELS=[[1.28,.35,.47],[-1.32,.35,.47]];   // x, z, arch radius
+{
+  const {pos,idx}=loft({x0:-2.28,x1:2.28,nx:640,sect:bodySect,nth:176,caps:true});
+  const col=new Float32Array(pos.length);
+  for(let v=0;v<pos.length;v+=3){
+    let x=pos[v],y=pos[v+1],z=pos[v+2],m=1;
+    for(const [ax,az,R] of WHEELS){
+      const d=Math.hypot(x-ax,z-az);
+      if(d<R){const lim=.62+ss(R-.07,R,d),ay=Math.abs(y);
+        if(ay>lim){y=Math.sign(y)*lim;m*=1-(1-ss(R-.1,R-.03,d));m=Math.min(m,ss(R-.1,R-.03,d))}}
+    }
+    const ay=Math.abs(y);
+    m=Math.min(m,ss(.22,.30,z));                                   // rocker / underbody
+    if(x>1.95&&z<.40)m=Math.min(m,.05);                            // nose intake
+    const top=z>bTop(x)*.965;
+    if(top&&x<-.95&&x>-1.85&&ay<.34)                                // engine-cover louvres
+      m*=1-.95*ss(.1,.5,Math.sin(x*68))*(1-ss(.27,.34,ay));
+    if(top&&x>1.15&&x<1.85&&ay>.22&&ay<.40)                         // hood vents
+      m*=1-.95*ss(.02,.06,Math.min(ay-.22,.40-ay));
+    pos[v+1]=y;col[v]=col[v+1]=col[v+2]=Math.max(m,.04);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  g.setIndex(idx);g.computeVertexNormals();
+  mesh(g,paintMat);
+}
+/* cabin glass + body-colour roof */
+{
+  const {pos,idx}=loft({x0:-1.5,x1:1.07,nx:140,sect:cabSect,nth:96,caps:true});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+  mesh(g,glassMat);
+  const r=loft({x0:-0.95,x1:0.42,nx:90,sect:cabSect,nth:24,th0:1.22,th1:1.92,closed:false,grow:1.012});
+  const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute(r.pos,3));g2.setIndex(r.idx);g2.computeVertexNormals();
+  const roof=mesh(g2,paintPlain);roof.material=paintPlain.clone();roof.material.side=THREE.DoubleSide;roofMat=roof.material;
+}
+
+/* flying buttresses */
+for(const s of [1,-1]){
+  const curve=new THREE.CatmullRomCurve3([[-.55,.55,1.10],[-1.0,.57,1.04],[-1.5,.66,.99],[-1.95,.80,.93]].map(p=>new THREE.Vector3(p[0],p[1]*s,p[2])));
+  const t=mesh(new THREE.TubeGeometry(curve,40,.06,12),paintPlain,[0,0,0],[0,0,0],[1,1,1]);
+  t.scale.set(1,1,1);t.geometry.scale(1,.42,1);t.userData.bt=1;
+}
+/* rear active spoiler flap */
+mesh(new THREE.BoxGeometry(.2,1.0,.022),paintPlain,[-2.09,0,surfZ(-2.09,0)+.012],[0,-.12,0]);
+
+/* ---------- lights ---------- */
+for(const s of [1,-1]){
+  const x=1.88,y=.62*s,p=pitchAt(x,y);
+  mesh(new THREE.SphereGeometry(1,24,12),black,[x,y,surfZ(x,y)-.004],[0,-p,s*.42],[.2,.085,.028]);
+  mesh(new THREE.SphereGeometry(1,24,8),ledMat,[x+.008,y,surfZ(x,y)+.012],[0,-p,s*.42],[.15,.013,.012]);
+  // lower intake lips + corner intakes
+  mesh(new THREE.SphereGeometry(1,24,12),black,[2.12,.5*s,.29],[0,0,0],[.13,.2,.05]);
+}
+// quad round tail lights
+for(const s of [1,-1])for(const yy of [.3,.58]){
+  const y=yy*s;
+  mesh(new THREE.CylinderGeometry(.068,.068,.025,32),tailMat,[-2.283,y,.68],[0,0,Math.PI/2]);
+  mesh(new THREE.TorusGeometry(.08,.012,12,36),black,[-2.285,y,.68],[0,Math.PI/2,0]);
+}
+// exhaust tips
+for(const s of [1,-1]){
+  mesh(new THREE.TorusGeometry(.05,.013,12,32),chrome,[-2.285,.32*s,.43],[0,Math.PI/2,0]);
+  mesh(new THREE.CircleGeometry(.045,24),black,[-2.275,.32*s,.43],[0,-Math.PI/2,0]);
+}
+// diffuser fins
+for(let i=-2;i<=2;i++)mesh(new THREE.BoxGeometry(.22,.016,.07),carbon,[-2.1,i*.15,.255]);
+// front splitter lip + badge
+mesh(new THREE.BoxGeometry(.34,1.12,.02),carbon,[2.1,0,.17]);
+mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshStandardMaterial({color:0xffd400,metalness:.6,roughness:.3}),
+     [1.98,0,surfZ(1.98,0)+.002],[0,-pitchAt(1.98,0),0],[.035,.028,.005]);
+// side intakes behind the doors
+for(const s of [1,-1])mesh(new THREE.SphereGeometry(1,24,12),black,[-.74,.935*s,.50],[0,0,0],[.25,.05,.10]);
+// mirrors
+for(const s of [1,-1]){
+  mesh(new THREE.CylinderGeometry(.012,.016,.14,10),black,[.62,.77*s,.83],[Math.PI/2*0,0,s*1.0]);
+  mesh(new THREE.SphereGeometry(1,20,12),paintPlain,[.60,.86*s,.90],[0,0,s*.25],[.075,.11,.05]);
+}
+
+/* ---------- wheels ---------- */
+function makeWheel(front){
+  const g=new THREE.Group();
+  const hw=front?.13:.15;
+  const prof=[[.23,-hw+.015],[.25,-hw],[.30,-hw-.004],[.335,-hw+.01],[.35,-hw*.6],[.355,0],[.35,hw*.6],[.335,-.01+hw],[.30,hw+.004],[.25,hw],[.23,hw-.015],[.23,-hw+.015]]
+    .map(p=>new THREE.Vector2(p[0]*(front?1:1.0),p[1]));
+  mesh(new THREE.LatheGeometry(prof,72),rubber,[0,0,0],[0,0,0],[1,1,1],g);
+  // rim lip and barrel
+  const o=hw-.012;
+  mesh(new THREE.TorusGeometry(.232,.012,10,60),chrome,[0,o,0],[Math.PI/2,0,0],[1,1,1],g);
+  mesh(new THREE.CylinderGeometry(.226,.226,.2,48,1,true),rimMat,[0,0,0],[0,0,0],[1,1,1],g).material.side=THREE.DoubleSide;
+  // face disc behind spokes + brake
+  mesh(new THREE.CylinderGeometry(.225,.225,.012,48),carbon,[0,o-.07,0],[0,0,0],[1,1,1],g);
+  mesh(new THREE.CylinderGeometry(.205,.205,.02,48),discMat,[0,o-.115,0],[0,0,0],[1,1,1],g);
+  const cal=mesh(new THREE.CylinderGeometry(.215,.215,.07,24,1,true,.15,1.1),caliperMat,[0,o-.105,0],[0,0,0],[1,1,1],g);
+  // 10 double spokes
+  for(let k=0;k<10;k++){
+    const a=k/10*Math.PI*2,pv=new THREE.Group();pv.rotation.y=a;g.add(pv);
+    for(const dz of [-.022,.022])mesh(new THREE.BoxGeometry(.175,.024,.02),rimMat,[.145,o-.045,dz],[0,dz*5,0],[1,1,1],pv);
+  }
+  mesh(new THREE.CylinderGeometry(.062,.062,.04,24),rimMat,[0,o-.035,0],[0,0,0],[1,1,1],g);
+  mesh(new THREE.CylinderGeometry(.03,.03,.05,6),chrome,[0,o-.03,0],[0,0,0],[1,1,1],g);
+  return g;
+}
+for(const [x,y,front] of [[1.28,.80,true],[1.28,-.80,true],[-1.32,.79,false],[-1.32,-.79,false]]){
+  const w=makeWheel(front);w.position.set(x,y,.35);
+  if(y<0)w.rotation.z=Math.PI;
+  car.add(w);
+}
+
+/* ---------- paint selector ---------- */
+const swatches=[['Rosso Corsa',0xb30000],['Giallo Modena',0xf2c200],['Bianco Avus',0xe8e8e8],['Nero Daytona',0x15151a],['Blu Tour de France',0x1c3d8f],['Verde Silverstone',0x1d5c3d]];
+const ui=document.getElementById('ui');
+function setPaint(hex,btn){paintMat.color.setHex(hex);paintPlain.color.setHex(hex);if(roofMat)roofMat.color.setHex(hex);
+  car.traverse(o=>{if(o.isMesh&&o.material===paintPlain)o.material.color.setHex(hex)});
+  ui.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn))}
+for(const [n,h] of swatches){const b=document.createElement('button');b.title=n;b.style.background='#'+h.toString(16).padStart(6,'0');
+  b.onclick=()=>setPaint(h,b);ui.appendChild(b);if(h===0xb30000)b.classList.add('on')}
+
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+window.__view=(x,y,z)=>{ctl.autoRotate=false;cam.position.set(x,y,z)};
+(function loop(){ctl.update();renderer.render(scene,cam);requestAnimationFrame(loop)})();
 </script>
 </body>
 </html>
